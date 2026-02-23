@@ -1,0 +1,334 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String             @id @default(uuid())
+  name              String
+  email             String             @unique
+  password          String
+  role              Role               @default(USER)
+  isActive          Boolean            @default(true)
+  logoUrl           String?
+  themeColor        String?            @default("#000000")
+  templateType      String             @default("standard")
+  baseCurrency      String             @default("USD")
+  language          String             @default("en")
+
+  customers         Customer[]
+  invoices          Invoice[]
+  items             Item[]
+  payments          Payment[]
+  quotes            Quote[]
+  recurringInvoices RecurringInvoice[]
+  projects          Project[]
+  timeEntries       TimeEntry[]
+  expenses          Expense[]
+  creditNotes       CreditNote[]
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model Customer {
+  id              String             @id @default(uuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name            String
+  email           String?
+  phone           String?
+  billingAddress  String?
+  shippingAddress String?
+
+  currency        String             @default("USD")
+  language        String             @default("en")
+  portalPin       String?
+
+  invoices        Invoice[]
+  quotes          Quote[]
+  projects        Project[]
+  expenses        Expense[]
+  creditNotes     CreditNote[]
+  recurringInvoices RecurringInvoice[]
+
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([userId])
+}
+
+model Item {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  sku         String?
+  price       Decimal
+  taxPercent  Float?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Invoice {
+  id            String             @id @default(uuid())
+  invoiceNumber String
+  userId        String
+  customerId    String
+
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer      Customer           @relation(fields: [customerId], references: [id])
+
+  status        InvoiceStatus      @default(DRAFT)
+  issueDate     DateTime
+  dueDate       DateTime
+  currency      String             @default("USD")
+  paymentIntentId String?
+
+  subtotal      Decimal
+  taxAmount     Decimal
+  totalAmount   Decimal
+
+  items         InvoiceItem[]
+  payments      Payment[]
+  timeEntries   TimeEntry[]
+  expenses      Expense[]
+  creditNotes   CreditNote[]
+  recurringSources RecurringInvoice[]
+
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([customerId])
+}
+
+model InvoiceItem {
+  id         String   @id @default(uuid())
+  invoiceId  String
+  invoice    Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  itemName   String
+  quantity   Int
+  rate       Decimal
+  taxPercent Float?
+  amount     Decimal
+
+  createdAt  DateTime @default(now())
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  invoiceId     String
+  userId        String
+
+  invoice       Invoice       @relation(fields: [invoiceId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+
+  amount        Decimal
+  paymentMethod String
+  status        PaymentStatus @default(COMPLETED)
+  transactionId String?
+  paymentDate   DateTime      @default(now())
+
+  createdAt     DateTime      @default(now())
+
+  @@index([userId])
+  @@index([invoiceId])
+}
+
+model Quote {
+  id            String        @id @default(uuid())
+  quoteNumber   String
+  userId        String
+  customerId    String
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer      Customer      @relation(fields: [customerId], references: [id])
+
+  status        QuoteStatus   @default(DRAFT)
+  issueDate     DateTime
+  expiryDate    DateTime?
+  currency      String        @default("USD")
+
+  subtotal      Decimal
+  taxAmount     Decimal
+  totalAmount   Decimal
+
+  items         QuoteItem[]
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([customerId])
+}
+
+model QuoteItem {
+  id         String   @id @default(uuid())
+  quoteId    String
+  quote      Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  itemName   String
+  quantity   Int
+  rate       Decimal
+  taxPercent Float?
+  amount     Decimal
+
+  createdAt  DateTime @default(now())
+}
+
+model RecurringInvoice {
+  id                String   @id @default(uuid())
+  userId            String
+  customerId        String
+  templateInvoiceId String
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer          Customer @relation(fields: [customerId], references: [id])
+  templateInvoice   Invoice  @relation(fields: [templateInvoiceId], references: [id])
+
+  interval          String   // "weekly", "monthly", "yearly"
+  nextRunDate       DateTime
+  isActive          Boolean  @default(true)
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@index([userId])
+  @@index([customerId])
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  userId      String
+  customerId  String
+
+  name        String
+  description String?
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer    Customer @relation(fields: [customerId], references: [id])
+
+  timeEntries TimeEntry[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([customerId])
+}
+
+model TimeEntry {
+  id           String   @id @default(uuid())
+  userId       String
+  projectId    String
+  
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  task         String
+  hours        Decimal
+  rate         Decimal
+  isBillable   Boolean  @default(true)
+  date         DateTime
+  invoiceId    String?
+
+  invoice      Invoice? @relation(fields: [invoiceId], references: [id])
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([projectId])
+}
+
+model Expense {
+  id          String   @id @default(uuid())
+  userId      String
+  customerId  String?
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer    Customer? @relation(fields: [customerId], references: [id])
+
+  category    String
+  amount      Decimal
+  currency    String   @default("USD")
+  receiptUrl  String?
+  isBillable  Boolean  @default(false)
+  expenseDate DateTime
+  invoiceId   String?
+
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@index([customerId])
+}
+
+model CreditNote {
+  id                String   @id @default(uuid())
+  creditNoteNumber  String
+  userId            String
+  customerId        String
+  invoiceId         String?
+
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer          Customer @relation(fields: [customerId], references: [id])
+  invoice           Invoice? @relation(fields: [invoiceId], references: [id])
+
+  amount            Decimal
+  currency          String   @default("USD")
+  issueDate         DateTime
+  reason            String?
+  status            String   @default("OPEN") // OPEN, CLOSED
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([userId])
+  @@index([customerId])
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
