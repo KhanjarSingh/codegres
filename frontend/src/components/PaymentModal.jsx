@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
-import { PayPalScriptProvider, PayPalButtons } from '@paypal/react-paypal-js';
 import { X, CreditCard, Loader2 } from 'lucide-react';
 import api from '../services/api';
 
@@ -56,13 +55,12 @@ const StripeCheckoutForm = ({ clientSecret, invoice, onSuccess, onError }) => {
 };
 
 const PaymentModal = ({ isOpen, onClose, invoice, onPaymentComplete }) => {
-    const [method, setMethod] = useState('stripe'); // 'stripe' or 'paypal'
     const [clientSecret, setClientSecret] = useState(null);
     const [error, setError] = useState(null);
 
     // If Stripe is selected, prep the intent.
     useEffect(() => {
-        if (isOpen && invoice && method === 'stripe' && !clientSecret) {
+        if (isOpen && invoice && !clientSecret) {
             const prepStripe = async () => {
                 try {
                     const res = await api.post('/payments/stripe/create-intent', { invoiceId: invoice.id });
@@ -73,7 +71,7 @@ const PaymentModal = ({ isOpen, onClose, invoice, onPaymentComplete }) => {
             };
             prepStripe();
         }
-    }, [isOpen, invoice, method, clientSecret]);
+    }, [isOpen, invoice, clientSecret]);
 
     if (!isOpen || !invoice) return null;
 
@@ -96,59 +94,15 @@ const PaymentModal = ({ isOpen, onClose, invoice, onPaymentComplete }) => {
                 </div>
 
                 <div className="p-6">
-                    <div className="flex bg-gray-100 p-1 rounded-lg mb-6">
-                        <button
-                            className={`flex-1 py-2 text-sm font-medium rounded-md transition ${method === 'stripe' ? 'bg-white shadow-sm text-blue-700' : 'text-gray-600 hover:text-gray-900'}`}
-                            onClick={() => setMethod('stripe')}
-                        >
-                            Credit Card
-                        </button>
-                        <button
-                            className={`flex-1 py-2 text-sm font-medium rounded-md transition ${method === 'paypal' ? 'bg-white shadow-sm text-blue-700' : 'text-gray-600 hover:text-gray-900'}`}
-                            onClick={() => setMethod('paypal')}
-                        >
-                            PayPal
-                        </button>
-                    </div>
 
                     {error && <div className="mb-4 text-sm text-red-600 bg-red-50 p-3 rounded-lg">{error}</div>}
 
-                    {method === 'stripe' && (
-                        clientSecret ? (
-                            <Elements stripe={stripePromise} options={{ clientSecret }}>
-                                <StripeCheckoutForm clientSecret={clientSecret} invoice={invoice} onSuccess={handleStripeSuccess} onError={setError} />
-                            </Elements>
-                        ) : (
-                            <div className="flex justify-center p-8"><Loader2 className="animate-spin h-6 w-6 text-gray-400" /></div>
-                        )
-                    )}
-
-                    {method === 'paypal' && (
-                        <div className="pt-2">
-                            <PayPalScriptProvider options={{ "client-id": import.meta.env.VITE_PAYPAL_CLIENT_ID || "test", currency: invoice.currency }}>
-                                <PayPalButtons
-                                    style={{ layout: "vertical" }}
-                                    createOrder={async () => {
-                                        setError(null);
-                                        const res = await api.post('/payments/paypal/create-order', { invoiceId: invoice.id });
-                                        return res.data.orderId;
-                                    }}
-                                    onApprove={async (data, actions) => {
-                                        try {
-                                            await api.post('/payments/paypal/capture-order', { orderId: data.orderID, invoiceId: invoice.id });
-                                            alert('PayPal payment successful! Invoice marked as paid.');
-                                            onPaymentComplete();
-                                            onClose();
-                                        } catch (err) {
-                                            setError('Failed to capture PayPal payment. Transaction failed.');
-                                        }
-                                    }}
-                                    onError={(err) => {
-                                        setError('PayPal checkout encountered an error.');
-                                    }}
-                                />
-                            </PayPalScriptProvider>
-                        </div>
+                    {clientSecret ? (
+                        <Elements stripe={stripePromise} options={{ clientSecret }}>
+                            <StripeCheckoutForm clientSecret={clientSecret} invoice={invoice} onSuccess={handleStripeSuccess} onError={setError} />
+                        </Elements>
+                    ) : (
+                        <div className="flex justify-center p-8"><Loader2 className="animate-spin h-6 w-6 text-gray-400" /></div>
                     )}
                 </div>
             </div>
